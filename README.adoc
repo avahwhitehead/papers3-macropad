@@ -1,0 +1,17 @@
+= M5Stack Paper S3 Macropad
+
+== Install
+
+* Push to the device with:
++
+`mpremote connect COM3 main.py :/flash/main.py`
++
+or
++
+`mpremote connect /dev/ttyACM0 main.py :/flash/main/py`
+
+* Then restart the device with `mpremote connect <socket> reset`
+
+== Recommended Config
+
+On Windows, use PowerToys Keyboard Manager to set up keybaord shortcuts for opening applications (such as terminal or Search Everything)
