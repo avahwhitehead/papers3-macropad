@@ -9,6 +9,8 @@ from utility import print_error_msg
 import math
 import network
 
+import avahw_display
+
 # For keycodes, see: https://github.com/micropython/micropython-lib/blob/master/micropython/usb/usb-device-keyboard/usb/device/keyboard.py
 
 print("Running version:", sys.version)
@@ -120,7 +122,7 @@ def get_layers():
                     'macro': [
                         {
                             'text': KeyCode.KP_7,
-                        }, 
+                        },
                     ]
                 },
                 {
@@ -268,7 +270,7 @@ def build_keypad(x_count, y_count, display_bounds):
     rect_width = square_width_with_padding - padding
     rect_height = square_height_with_padding - padding_y
 
-    colour = 0x333333
+    bg_colour = 0x333333
     fg_colour = 0xffffff
 
     rects = []
@@ -282,7 +284,7 @@ def build_keypad(x_count, y_count, display_bounds):
             x_offset += padding // 2
             x_offset += x_index * square_width_with_padding
 
-            rects.append([x_offset, y_offset, rect_width, rect_height, fg_colour, colour])
+            rects.append([x_offset, y_offset, rect_width, rect_height, bg_colour, fg_colour])
 
     return rects
 
@@ -297,7 +299,7 @@ def build_layers(layer_names):
     rect_height = 50
     rect_width = rect_width_with_padding - padding
 
-    colour = 0x333333
+    bg_colour = 0x333333
     fg_colour = 0xffffff
 
     y_offset = DISPLAY_HEIGHT - rect_height
@@ -307,142 +309,121 @@ def build_layers(layer_names):
         x_offset = padding // 2
         x_offset += x_index * rect_width_with_padding
 
-        rects.append([x_offset, y_offset, rect_width, rect_height, fg_colour, colour])
+        rects.append([x_offset, y_offset, rect_width, rect_height, bg_colour, fg_colour])
 
     return rects
 
 
-def is_point_in_rect(touch_x, touch_y, rect):
-    [x, y, width, height, bg_colour, fg_colour] = rect
-    if x <= touch_x <= x + width:
-        if y <= touch_y <= y + height:
-            return True
-    return False
+class MacropadPage(avahw_display.Page):
+    _layer = None
+    _keyboard = None
+    _all_layers = None
+    _page_manager = None
+
+    def __init__(self, x, y, width, height, layer, keyboard, all_layers, page_manager):
+        super().__init__(x, y, width, height)
+
+        self._layer = layer
+        self._keyboard = keyboard
+        self._all_layers = all_layers
+        self._page_manager = page_manager
 
 
-def render_keys(key_coord_definitions, commands):
-    font = Widgets.FONTS.Montserrat24
+    def virtual_render(self, ui, x, y, screen_width, screen_height):
+        key_coord_definitions = build_keypad(x_count = self._layer['columns'], y_count = self._layer['rows'], display_bounds = [0, 0, screen_width, screen_height - 50])
 
-    for rect, command in zip(key_coord_definitions, commands):
-        [x, y, width, height, bg_colour, fg_colour] = rect
+        key_coord_definitions = key_coord_definitions[:len(self._layer['commands'])]
 
-        text = command['icon']
+        layer_button_coord_definitions = build_layers(self._all_layers)
 
-        text_width = M5.Display.textWidth(text, font)
-        text_height = M5.Display.fontHeight(font)
+        font = Widgets.FONTS.Montserrat24
+        for rect, command in zip(key_coord_definitions, self._layer['commands']):
+            [x, y, width, height, bg_colour, fg_colour] = rect
 
-        Widgets.Rectangle(x, y, width, height, bg_colour, fg_colour)
+            text = command['icon']
 
-        Widgets.Label(text, x + (width // 2) - (text_width // 2), y + (height // 2) - (text_height // 2), 1.0, bg_colour, fg_colour, font)
+            rect = avahw_display.EventLabeledRectangle(ui, text, x, y, width, height, 1.0, fg_colour, bg_colour, font)
 
-
-def render_layer_buttons(key_coord_definitions, layers):
-    font = Widgets.FONTS.Montserrat24
-
-    for rect, layer in zip(key_coord_definitions, layers):
-        [x, y, width, height, bg_colour, fg_colour] = rect
-
-        text = layer['name']
-
-        text_width = M5.Display.textWidth(text, font)
-        text_height = M5.Display.fontHeight(font)
-
-        Widgets.Rectangle(x, y, width, height, bg_colour, fg_colour)
-
-        Widgets.Label(text, x + (width // 2) - (text_width // 2), y + (height // 2) - (text_height // 2), 1.0, bg_colour, fg_colour, font)
+            rect.onclick.subscribe(self.build_button_press_handler(command))
 
 
+        for rect, layer in zip(layer_button_coord_definitions, self._all_layers):
+            [x, y, width, height, bg_colour, fg_colour] = rect
 
-def render(layers, current_layer, do_render_layer_buttons):
-    DISPLAY_WIDTH = M5.Display.width()
-    DISPLAY_HEIGHT = M5.Display.height()
+            text = layer['name']
 
-    rects = build_keypad(x_count = current_layer['columns'], y_count = current_layer['rows'], display_bounds = [0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT - 50])
+            rect = avahw_display.EventLabeledRectangle(ui, text, x, y, width, height, 1.0, fg_colour, bg_colour, font)
 
-    layer_rects = build_layers(layers)
+            rect.onclick.subscribe(self.build_layer_press_handler(text))
 
-    rects = rects[:len(current_layer['commands'])]
+    # Event handlers
 
-    render_keys(rects, current_layer['commands'])
+    def build_button_press_handler(self, command):
+        return lambda args: self.on_button_press(command)
 
-    if do_render_layer_buttons:
-        render_layer_buttons(layer_rects, layers)
-
-    return rects, layer_rects
+    def on_button_press(self, command):
+        M5.Speaker.tone(400, 25)
+        do_input(self._keyboard, command)
 
 
-async def main():
+    def build_layer_press_handler(self, layer_name):
+        return lambda args: self.on_layer_press(layer_name)
+
+    def on_layer_press(self, layer_name):
+        print("Switching to layer:", layer_name)
+        M5.Speaker.tone(400, 25)
+        self._page_manager.switch_page(layer_name)
+
+    # Periodic Tasks
+
+    def virtual_define_periodic_tasks(self, task_coordinator):
+        pass
+
+
+def setup():
+    # Basic setup
     M5.begin()
-    Widgets.setRotation(0)
-    Widgets.fillScreen(0xeeeeee)
+    M5.Display.setRotation(0)
 
-    keyboard = Keyboard()
+    M5.Display.setBrightness(100)
+    M5.Speaker.setVolume(100)
+
+    #End Write first in case there is one pending
+    M5.Display.endWrite()
+
+    screen_width = M5.Display.width()
+    screen_height = M5.Display.height()
+
+    page_manager = avahw_display.PageManager()
 
     layers = get_layers()
 
-    current_layer = layers[0]
-    commands = current_layer['commands']
+    keyboard = Keyboard()
 
-    key_position_definitions, layer_key_position_definitions = render(layers, current_layer, do_render_layer_buttons = True)
+    for layer in layers:
+        layer_page = MacropadPage(0, 0, screen_width, screen_height, layer, keyboard, layers, page_manager)
+        page_manager.add_page(layer['name'], layer_page)
 
-    M5.Speaker.setVolume(100);
+    page_manager.switch_page(layers[0]['name'])
 
-    while True:
-        await asyncio.sleep_ms(10)
-        M5.update()
-
-        count = M5.Touch.getCount()
-        for touch_index in range(count):
-            (deltaX, deltaY, distanceX, distanceY, isPressed, wasPressed, wasClicked, isReleased, wasReleased, isHolding, wasHold) = M5.Touch.getDetail(touch_index)
-
-            if not wasReleased:
-                continue
-
-            touch_x = M5.Touch.getX()
-            touch_y = M5.Touch.getY()
-
-            for i, rect in enumerate(key_position_definitions):
-                if not is_point_in_rect(touch_x, touch_y, rect):
-                    continue
-
-                M5.Speaker.tone(400, 25);
-                do_input(keyboard, commands[i])
+    await page_manager.run()
 
 
-            for i, rect in enumerate(layer_key_position_definitions):
-                if not is_point_in_rect(touch_x, touch_y, rect):
-                    continue
-
-                print("Layer key pressed: " + layers[i]['name'])
-
-                M5.Speaker.tone(400, 25)
-
-                current_layer = layers[i]
-                commands = current_layer['commands']
-
-                # TODO: Only clear grid squares
-                Widgets.fillScreen(0xeeeeee)
-
-                key_position_definitions, layer_key_position_definitions = render(layers, current_layer, do_render_layer_buttons = True)
-                break
-            else:
-                continue
-            break
+async def main():
+    await setup()
 
 
-if __name__ == '__main__':
+def start():
     try:
         asyncio.run(main())
-    except (asyncio.CancelledError) as e:
-        M5.Display.setFont(Widgets.FONTS.Montserrat24)
-        print_error_msg(e)
-    except (KeyboardInterrupt) as e:
-        pass
-    except ImportError:
-        print("please update to latest firmware")
-    except (Exception) as e:
-        M5.Display.setFont(Widgets.FONTS.Montserrat24)
-        print_error_msg(e)
+    except (Exception, KeyboardInterrupt, asyncio.CancelledError) as e:
+        try:
+            from utility import print_error_msg
+            print_error_msg(e)
+        except ImportError:
+            print("please update to latest firmware")
     finally:
-        pass
+        M5.Display.endWrite()
 
+if __name__ == '__main__':
+    start()
