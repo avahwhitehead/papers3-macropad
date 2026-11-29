@@ -6,16 +6,16 @@
 +
 `mpremote connect COM3 main.py :/flash/main.py`
 +
-`mpremote connect COM3 libs/ :/flash/libs/`
+`mpremote connect COM3 libs/* :/flash/libs/`
 +
 or
 +
 `mpremote connect /dev/ttyACM0 main.py :/flash/main.py`
 +
-`mpremote connect /dev/ttyACM0 libs/ :/flash/libs/`
+`mpremote connect /dev/ttyACM0 libs/* :/flash/libs/`
 
 * Then restart the device with `mpremote connect <socket> reset`
 
 == Recommended Config
 
-On Windows, use PowerToys Keyboard Manager to set up keybaord shortcuts for opening applications (such as terminal or Search Everything)
+On Windows, use PowerToys Keyboard Manager to set up keyboard shortcuts for opening applications (such as terminal or Search Everything)

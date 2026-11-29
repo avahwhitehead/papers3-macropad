@@ -937,7 +937,7 @@ class PageManager:
 
                 current_run_task = asyncio.create_task(job(first_done, self._current_page._task_coordinator.run_tasks))
 
-            sleep_task = asyncio.create_task(job(first_done, asyncio.sleep_ms, 250))
+            sleep_task = asyncio.create_task(job(first_done, asyncio.sleep_ms, 30))
 
             await first_done.wait()
 
